@@ -79,6 +79,7 @@ from .conv import (
     LightConv,
     RepConv,
     SpatialAttention,
+
 )
 from .head import OBB, Classify, Detect, Pose, RTDETRDecoder, Segment, WorldDetect, v10Detect
 from .transformer import (
@@ -171,5 +172,6 @@ __all__ = (
     "DownsampleConv",
     "FullPAD_Tunnel",
     "DSC3k2",
-    "DSConv"
+    "DSConv",
+    "LightweightAttention"
 )

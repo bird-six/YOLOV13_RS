@@ -96,7 +96,17 @@ class BboxLoss(nn.Module):
         super().__init__()
         self.dfl_loss = DFLoss(reg_max) if reg_max > 1 else None
 
-    def forward(self, pred_dist, pred_bboxes, anchor_points, target_bboxes, target_scores, target_scores_sum, fg_mask):
+    def forward(
+        self,
+        pred_dist,
+        pred_bboxes,
+        anchor_points,
+        target_bboxes,
+        target_scores,
+        target_scores_sum,
+        fg_mask,
+        stride_tensor=None,
+    ):
         """IoU loss."""
         weight = target_scores.sum(-1)[fg_mask].unsqueeze(-1)
         iou = bbox_iou(pred_bboxes[fg_mask], target_bboxes[fg_mask], xywh=False, CIoU=True)
@@ -113,6 +123,108 @@ class BboxLoss(nn.Module):
         return loss_iou, loss_dfl
 
 
+class NWDBboxLoss(BboxLoss):
+    """
+    IoU loss with optional NWD (Normalized Wasserstein Distance) for small objects.
+
+    NWD models bboxes as 2D Gaussians and provides smoother gradients for tiny targets.
+    """
+
+    def __init__(
+        self,
+        reg_max=16,
+        enabled=True,
+        area_thr=32 * 32,
+        c=10.0,
+        mode="switch",  # "switch" | "blend"
+        alpha=0.5,  # only used when mode="blend": loss = alpha*(1-iou) + (1-alpha)*(1-nwd)
+    ):
+        super().__init__(reg_max=reg_max)
+        self.enabled = enabled
+        self.area_thr = float(area_thr)
+        self.c = float(c)
+        self.mode = mode
+        self.alpha = float(alpha)
+
+    @staticmethod
+    def _xyxy_to_cxcywh(xyxy):
+        x1, y1, x2, y2 = xyxy.unbind(-1)
+        w = (x2 - x1).clamp(min=0.0)
+        h = (y2 - y1).clamp(min=0.0)
+        cx = (x1 + x2) * 0.5
+        cy = (y1 + y2) * 0.5
+        return cx, cy, w, h
+
+    def _nwd(self, pred_xyxy, tgt_xyxy):
+        pcx, pcy, pw, ph = self._xyxy_to_cxcywh(pred_xyxy)
+        tcx, tcy, tw, th = self._xyxy_to_cxcywh(tgt_xyxy)
+
+        # 2-Wasserstein distance between diagonal Gaussians:
+        # W2^2 = ||mu1-mu2||^2 + ||sqrt(Sigma1)-sqrt(Sigma2)||_F^2
+        # Use sqrt(Sigma) = (w/2, h/2) for axis-aligned boxes.
+        dx2 = (pcx - tcx).pow(2)
+        dy2 = (pcy - tcy).pow(2)
+        dw2 = ((pw - tw) * 0.5).pow(2)
+        dh2 = ((ph - th) * 0.5).pow(2)
+        w2 = dx2 + dy2 + dw2 + dh2
+
+        # normalized similarity (0..1], higher is better
+        nwd = torch.exp(-torch.sqrt(w2 + 1e-9) / (self.c + 1e-9))
+        return nwd
+
+    def forward(
+        self,
+        pred_dist,
+        pred_bboxes,
+        anchor_points,
+        target_bboxes,
+        target_scores,
+        target_scores_sum,
+        fg_mask,
+        stride_tensor=None,
+    ):
+        weight = target_scores.sum(-1)[fg_mask].unsqueeze(-1)
+
+        pred_fg = pred_bboxes[fg_mask]
+        tgt_fg = target_bboxes[fg_mask]
+
+        iou = bbox_iou(pred_fg, tgt_fg, xywh=False, CIoU=True)
+        loss_iou = (1.0 - iou)
+
+        if self.enabled:
+            _, _, tw, th = self._xyxy_to_cxcywh(tgt_fg)
+            area = tw * th
+            if stride_tensor is not None:
+                # convert normalized-grid area back to pixel area for thresholding
+                b, a = fg_mask.shape
+                fg_stride = stride_tensor.view(1, a, 1).expand(b, a, 1)[fg_mask].squeeze(-1)
+                area = area * (fg_stride**2)
+
+            nwd = self._nwd(pred_fg, tgt_fg)
+            loss_nwd = (1.0 - nwd).unsqueeze(-1)
+            loss_iou = loss_iou if loss_iou.ndim == 2 else loss_iou.unsqueeze(-1)
+
+            if self.mode == "blend":
+                loss_box = self.alpha * loss_iou + (1.0 - self.alpha) * loss_nwd
+            else:
+                use_nwd = (area <= self.area_thr).unsqueeze(-1)
+                loss_box = torch.where(use_nwd, loss_nwd, loss_iou)
+        else:
+            loss_box = loss_iou
+
+        loss_iou_out = (loss_box * weight).sum() / target_scores_sum
+
+        # DFL loss (same as parent)
+        if self.dfl_loss:
+            target_ltrb = bbox2dist(anchor_points, target_bboxes, self.dfl_loss.reg_max - 1)
+            loss_dfl = self.dfl_loss(pred_dist[fg_mask].view(-1, self.dfl_loss.reg_max), target_ltrb[fg_mask]) * weight
+            loss_dfl = loss_dfl.sum() / target_scores_sum
+        else:
+            loss_dfl = torch.tensor(0.0).to(pred_dist.device)
+
+        return loss_iou_out, loss_dfl
+
+
 class RotatedBboxLoss(BboxLoss):
     """Criterion class for computing training losses during training."""
 
@@ -120,7 +232,17 @@ class RotatedBboxLoss(BboxLoss):
         """Initialize the BboxLoss module with regularization maximum and DFL settings."""
         super().__init__(reg_max)
 
-    def forward(self, pred_dist, pred_bboxes, anchor_points, target_bboxes, target_scores, target_scores_sum, fg_mask):
+    def forward(
+        self,
+        pred_dist,
+        pred_bboxes,
+        anchor_points,
+        target_bboxes,
+        target_scores,
+        target_scores_sum,
+        fg_mask,
+        stride_tensor=None,
+    ):
         """IoU loss."""
         weight = target_scores.sum(-1)[fg_mask].unsqueeze(-1)
         iou = probiou(pred_bboxes[fg_mask], target_bboxes[fg_mask])
@@ -174,7 +296,19 @@ class v8DetectionLoss:
         self.use_dfl = m.reg_max > 1
 
         self.assigner = TaskAlignedAssigner(topk=tal_topk, num_classes=self.nc, alpha=0.5, beta=6.0)
-        self.bbox_loss = BboxLoss(m.reg_max).to(device)
+
+        nwd_cfg = getattr(model, "yaml", {}).get("nwd", None)
+        if isinstance(nwd_cfg, dict) and nwd_cfg.get("enabled", False):
+            self.bbox_loss = NWDBboxLoss(
+                reg_max=m.reg_max,
+                enabled=True,
+                area_thr=nwd_cfg.get("area_thr", 32 * 32),
+                c=nwd_cfg.get("c", 10.0),
+                mode=nwd_cfg.get("mode", "switch"),
+                alpha=nwd_cfg.get("alpha", 0.5),
+            ).to(device)
+        else:
+            self.bbox_loss = BboxLoss(m.reg_max).to(device)
         self.proj = torch.arange(m.reg_max, dtype=torch.float, device=device)
 
     def preprocess(self, targets, batch_size, scale_tensor):
@@ -250,7 +384,14 @@ class v8DetectionLoss:
         if fg_mask.sum():
             target_bboxes /= stride_tensor
             loss[0], loss[2] = self.bbox_loss(
-                pred_distri, pred_bboxes, anchor_points, target_bboxes, target_scores, target_scores_sum, fg_mask
+                pred_distri,
+                pred_bboxes,
+                anchor_points,
+                target_bboxes,
+                target_scores,
+                target_scores_sum,
+                fg_mask,
+                stride_tensor=stride_tensor,
             )
 
         loss[0] *= self.hyp.box  # box gain

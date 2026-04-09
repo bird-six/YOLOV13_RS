@@ -6,13 +6,16 @@ if __name__ == '__main__':
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     print(f"Using device: {device}")
 
-    # 加载预训练的YOLOv13n模型
-    model = YOLO('yolov13n.pt')
+    # 加载模型配置文件
+    model = YOLO('ultralytics/cfg/models/v13/yolov13.yaml')
+
+    # 加载预训练权重
+    model.load('yolov13n.pt')  # 加载预训练权重
 
     # 训练模型
     results = model.train(
         data='vedai.yaml',  # 数据集配置文件
-        epochs=200,          # 训练轮数
+        epochs=300,          # 训练轮数
         imgsz=512,          # 输入图像大小
         batch=8,           # 批次大小
         device=device,       # 使用的设备

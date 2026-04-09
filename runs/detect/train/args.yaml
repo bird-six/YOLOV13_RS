@@ -1,12 +1,12 @@
 task: detect
 mode: train
-model: yolov13n.pt
+model: ultralytics/cfg/models/v13/yolov13-MoCAttention.yaml
 data: vedai.yaml
 epochs: 200
 time: null
 patience: 100
 batch: 8
-imgsz: 640
+imgsz: 512
 save: true
 save_period: -1
 cache: false
@@ -15,7 +15,7 @@ workers: 4
 project: null
 name: train
 exist_ok: false
-pretrained: true
+pretrained: yolov13n.pt
 optimizer: SGD
 verbose: true
 seed: 0

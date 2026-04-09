@@ -53,7 +53,7 @@ __all__ = (
     "HyperACE", 
     "DownsampleConv", 
     "FullPAD_Tunnel",
-    "DSC3k2"
+    "DSC3k2",
 )
 
 
@@ -1914,3 +1914,4 @@ class FullPAD_Tunnel(nn.Module):
     def forward(self, x):
         out = x[0] + self.gate * x[1]
         return out
+

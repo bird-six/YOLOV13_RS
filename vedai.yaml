@@ -1,13 +1,11 @@
-# Ultralytics YOLOv13 Dataset Configuration
-# Custom dataset with 9 classes
-
-# Train/val/test sets as 1) dir: path/to/imgs, 2) file: path/to/imgs.txt, or 3) list: [path/to/imgs1, path/to/imgs2]
+# vedai.yaml 修正版
 path: F:/PythonFiles/yolov13/VEDAI     # dataset root dir
 train: images/train  # train images (relative to 'path')
-val: images/val  # val images (relative to 'path')
-test: images/test  # test images (relative to 'path')
+val: images/val      # val images (relative to 'path')
+test: images/test    # test images (relative to 'path')
 
-# Classes
+# Classes（先匹配7类，后续补全9类需同步修改nc）
+nc: 7  # 必须和names数量一致！
 names:
   0: car
   1: truck

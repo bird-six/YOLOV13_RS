@@ -1,4 +1,5 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
+from .AddModules import *
 
 import contextlib
 import pickle
@@ -69,7 +70,7 @@ from ultralytics.nn.modules import (
     HyperACE,
     DownsampleConv,
     FullPAD_Tunnel,
-    DSC3k2
+    DSC3k2,
 )
 from ultralytics.utils import DEFAULT_CFG_DICT, DEFAULT_CFG_KEYS, LOGGER, colorstr, emojis, yaml_load
 from ultralytics.utils.checks import check_requirements, check_suffix, check_yaml
@@ -1002,8 +1003,21 @@ def parse_model(d, ch, verbose=True):  # model_dict, input_channels(3)
             SCDown,
             C2fCIB,
             A2C2f,
+            A2C2f_LSK,
             DSC3k2,
-            DSConv
+            DSConv,
+            SimAM,
+            DSC3k2_SimAM,
+            MoCAttention,
+            DSC3k2_MoCA,
+            CAFMAttention,
+            DSC3k2_CAFM,
+            ContextGuidedBlock_Down,
+            DSC3k2_ContextGuidedBlock,
+            Conv2Formers,
+            DSC3k2_Conv2Formers,
+            LSK,
+            SPDConv,
         }:
             c1, c2 = ch[f], args[0]
             if c2 != nc:  # if c2 not equal to number of classes (i.e. for Classify() output)
@@ -1031,7 +1045,13 @@ def parse_model(d, ch, verbose=True):  # model_dict, input_channels(3)
                 C2fCIB,
                 C2PSA,
                 A2C2f,
-                DSC3k2
+                A2C2f_LSK,
+                DSC3k2,
+                DSC3k2_SimAM,
+                DSC3k2_MoCA,
+                DSC3k2_CAFM,
+                DSC3k2_ContextGuidedBlock,
+                DSC3k2_Conv2Formers
             }:
                 args.insert(2, n)  # number of repeats
                 n = 1
@@ -1039,11 +1059,21 @@ def parse_model(d, ch, verbose=True):  # model_dict, input_channels(3)
                 legacy = False
                 if scale in "lx":
                     args[3] = True
-            if m is A2C2f: 
+            if m is A2C2f or m is A2C2f_LSK:
                 legacy = False
                 if scale in "lx":  # for L/X sizes
                     args.append(True)
                     args.append(1.5)
+        elif m is Zoom_cat:
+            c2 = sum(ch[x] for x in f)
+        elif m is Add:
+            c2 = ch[f[-1]]
+        elif m is ScalSeq:
+            c1 = [ch[x] for x in f]
+            c2 = make_divisible(args[0] * width, 8)
+            args = [c1, c2]
+        elif m is attention_model:
+            args = [ch[f[-1]]]
         elif m is AIFI:
             args = [ch[f], *args]
         elif m in {HGStem, HGBlock}:
@@ -1093,6 +1123,14 @@ def parse_model(d, ch, verbose=True):  # model_dict, input_channels(3)
             if scale in "lx":  # for L/X sizes
                 args.append(False)
                 c2 =c1
+        elif m is SPDDown:
+            # mirror DownsampleConv behavior (but SPD-based)
+            c1 = ch[f]
+            c2 = c1 * 2
+            args = [c1]
+            if scale in "lx":  # for L/X sizes
+                args.append(False)
+                c2 = c1
         elif m is FullPAD_Tunnel:
             c2 = ch[f[0]]
         else:
