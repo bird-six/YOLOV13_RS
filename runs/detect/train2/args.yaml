@@ -1,6 +1,6 @@
 task: detect
 mode: train
-model: ultralytics/cfg/models/v13/yolov13-DSC3k2_MoCA.yaml
+model: ultralytics/cfg/models/v13/yolov13-LSK-NWD.yaml
 data: vedai.yaml
 epochs: 200
 time: null

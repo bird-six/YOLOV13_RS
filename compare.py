@@ -122,14 +122,14 @@ def plot_all_metrics(all_dfs):
 if __name__ == '__main__':
     # 结果目录 - train7到train14
     train_dirs = {
+        'train': 'runs\\detect\\train',
+        'train2': 'runs\\detect\\train2',
+        'train3': 'runs\\detect\\train3',
+        'train4': 'runs\\detect\\train4',
+        'train5': 'runs\\detect\\train5',
+        'train6': 'runs\\detect\\train6',
         'train7': 'runs\\detect\\train7',
-        'train8': 'runs\\detect\\train8',
-        'train9': 'runs\\detect\\train9',
-        'train10': 'runs\\detect\\train10',
-        'train11': 'runs\\detect\\train16',
-        'train12': 'runs\\detect\\train17',
-        'train13': 'runs\\detect\\train18',
-        'train14': 'runs\\detect\\train19'
+        'train20': 'runs\\detect\\train20'
     }
 
     try:

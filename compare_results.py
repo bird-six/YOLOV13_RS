@@ -90,7 +90,7 @@ def plot_all_metrics(df1, df2):
 if __name__ == '__main__':
     # 结果目录
     train1_dir = 'runs\\detect\\train9'
-    train2_dir = 'runs\\detect\\train19'
+    train2_dir = 'runs\\detect\\train20'
     
     try:
         # 对比结果
